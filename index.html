@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Mini Search Engine</title>
+<style>
+body{font:16px/1.5 system-ui,Helvetica,sans-serif;max-width:760px;margin:0 auto;padding:20px 16px}
+h1{font-size:22px;margin:0 0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+button,input{font:inherit;padding:9px 12px}
+#q{flex:1;min-width:200px;font-size:18px}
+#status{min-height:24px;font-size:14px;opacity:.8;margin-bottom:10px}
+#status.err{color:#d33;opacity:1}
+.res{border:1px solid #8884;border-radius:8px;padding:10px 14px;margin-bottom:10px}
+.res small{opacity:.7;margin-left:8px}.res p{margin:6px 0 0}
+mark{background:#ffe97a;color:#000;padding:0 2px;border-radius:3px}
+#skipped{color:#c26a00;font-size:14px;margin-top:16px}
+</style></head><body>
+<h1>Mini Search Engine</h1>
+<div class="row">
+  <input type="file" id="picker" webkitdirectory multiple>
+  <button id="sample">Use sample notes</button>
+</div>
+<div class="row">
+  <input type="text" id="q" placeholder="Type a word or phrase, then press Enter" autocomplete="off">
+  <button id="go">Search</button>
+</div>
+<div id="status">Choose a folder of .txt files, or use the sample notes.</div>
+<div id="results"></div>
+<div id="skipped"></div>
+
+<script>
+// ===== STEP 1: tokenize =====
+function tokenize(text) {
+  return text.toLowerCase().match(/\w+/g) || [];
+}
+
+// ===== STEP 2: count words =====
+function countWords(text) {
+  const counts = {};
+  for (const word of tokenize(text)) {
+    counts[word] = (counts[word] || 0) + 1;
+  }
+  return counts;
+}
+
+// ===== STEP 3: inverted index =====
+let index = {};     // word -> { fileName: count }
+let docs = {};      // fileName -> original text
+let skipped = [];   // [fileName, reason]
+
+function addFile(name, text) {
+  docs[name] = text;
+  const counts = countWords(text);
+  for (const word in counts) {
+    if (!index[word]) index[word] = {};
+    index[word][name] = counts[word];
+  }
+}
+
+// ===== STEP 4: rank with TF-IDF =====
+function search(query) {
+  const words = tokenize(query);
+  const terms = [...new Set(words)];
+  const N = Object.keys(docs).length;
+  const scores = {};
+  for (const term of terms) {
+    const postings = index[term];
+    if (!postings) continue;
+    const df = Object.keys(postings).length;
+    const idf = Math.log(1 + N / df);
+    for (const name in postings) {
+      scores[name] = (scores[name] || 0) + (1 + Math.log(postings[name])) * idf;
+    }
+  }
+  if (words.length > 1) {                       // phrase bonus
+    const phrase = new RegExp("\\b" + words.join("\\W+") + "\\b", "i");
+    for (const name in scores) if (phrase.test(docs[name])) scores[name] *= 2;
+  }
+  return Object.entries(scores)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, score]) => [name, +score.toFixed(3)]);
+}
+
+// ===== STEP 5: preview (returns plain snippet; the page does the highlighting) =====
+function preview(text, query, width = 60) {
+  const words = [...new Set(tokenize(query))];
+  if (!words.length) return "";
+  const re = new RegExp("\\b(" + words.join("|") + ")\\b", "gi");
+  const m = re.exec(text);
+  if (!m) return "";
+  const start = Math.max(0, m.index - width);
+  const end = Math.min(text.length, m.index + m[0].length + width);
+  let snippet = text.slice(start, end).split(/\s+/).filter(Boolean).join(" ");
+  if (start > 0) snippet = "..." + snippet;
+  if (end < text.length) snippet += "...";
+  return snippet;
+}
+
+// ===== STEP 6: read files safely =====
+function addFileSafe(name, bytes) {
+  try {
+    if (bytes.includes(0)) throw new Error("binary or corrupted file");
+    let text;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+    catch { text = new TextDecoder("windows-1252").decode(bytes); }
+    if (!tokenize(text).length) {
+      skipped.push([name, text.trim() ? "no searchable words" : "empty file"]);
+      return;
+    }
+    addFile(name, text);
+  } catch (e) {
+    skipped.push([name, e.message]);
+  }
+}
+
+// ===== STEP 7: the page =====
+const $ = id => document.getElementById(id);
+const enc = s => new TextEncoder().encode(s);
+
+function setStatus(msg, isError) {
+  $("status").textContent = msg;
+  $("status").className = isError ? "err" : "";
+}
+
+function resetAll() { index = {}; docs = {}; skipped = []; $("results").replaceChildren(); }
+
+function afterLoad() {
+  const n = Object.keys(docs).length;
+  setStatus(n ? "Indexed " + n + " file(s)." + (skipped.length ? " Skipped " + skipped.length + " (listed below)." : "")
+              : "No usable .txt/.md files found.", !n);
+  $("skipped").replaceChildren();
+  if (skipped.length) {
+    $("skipped").append("Files that could not be used:");
+    const ul = document.createElement("ul");
+    for (const [name, why] of skipped) {
+      const li = document.createElement("li");
+      li.textContent = name + ": " + why;
+      ul.append(li);
+    }
+    $("skipped").append(ul);
+  }
+}
+
+// highlight matched words with <mark> (safe: uses textContent, not innerHTML)
+function highlight(snippet, query, parent) {
+  const words = [...new Set(tokenize(query))];
+  const re = new RegExp("\\b(" + words.join("|") + ")\\b", "gi");
+  snippet.split(re).forEach((part, i) => {
+    if (i % 2) { const m = document.createElement("mark"); m.textContent = part; parent.append(m); }
+    else parent.append(part);
+  });
+}
+
+function doSearch() {
+  const q = $("q").value;
+  if (!tokenize(q).length) { setStatus("Please type a word or phrase (letters or numbers).", true); return; }
+  if (!Object.keys(docs).length) { setStatus("No files loaded yet. Choose a folder or use the sample notes.", true); return; }
+  const results = search(q);
+  $("results").replaceChildren();
+  setStatus(results.length ? results.length + " result(s) for \"" + q.trim() + "\"." : "No matches for \"" + q.trim() + "\".");
+  results.forEach(([name, score], i) => {
+    const box = document.createElement("div"); box.className = "res";
+    const title = document.createElement("b"); title.textContent = (i + 1) + ". " + name;
+    const sc = document.createElement("small"); sc.textContent = "score " + score;
+    const p = document.createElement("p");
+    highlight(preview(docs[name], q), q, p);
+    box.append(title, sc, p);
+    $("results").append(box);
+  });
+}
+
+$("picker").addEventListener("change", async e => {
+  resetAll();
+  const files = [...e.target.files].filter(f => /\.(txt|md)$/i.test(f.name));
+  for (const f of files) {
+    try { addFileSafe(f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer())); }
+    catch (err) { skipped.push([f.name, "could not be opened"]); }
+  }
+  afterLoad();
+});
+
+$("sample").addEventListener("click", () => {
+  resetAll();
+  const notes = {
+    "python_basics.txt": "Python is a programming language known for readable syntax. Python lists and dictionaries are core data structures.\nBeginners often start with Python because it is easy to learn. Loops and functions come next.",
+    "machine_learning.txt": "Machine learning lets computers learn patterns from data. Python is the most popular language for machine learning.\nCommon models include linear regression and decision trees. Training needs clean data.",
+    "data_structures.txt": "Data structures organise data for fast access. An inverted index maps each word to the documents containing it.\nHash maps give constant time lookups. Trees and graphs model relationships.",
+    "biology_notes.txt": "Cells are the basic unit of life. Mitochondria produce energy. DNA stores genetic information.\nProtein synthesis happens in ribosomes. Enzymes speed up reactions.",
+    "hackathon_plan.txt": "Hackathon checklist: build a working prototype, handle errors, keep the UI simple, and practise the demo.\nExplain the approach clearly. Python search tool idea: inverted index with ranking.",
+    "empty.txt": "",
+    "whitespace_only.txt": "   \n\n  "
+  };
+  for (const name in notes) addFileSafe(name, enc(notes[name]));
+  addFileSafe("corrupted.txt", new Uint8Array([0, 1, 255, 254, 0, 66, 0]));
+  afterLoad();
+});
+
+$("go").addEventListener("click", doSearch);
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
+</script></body></html>
