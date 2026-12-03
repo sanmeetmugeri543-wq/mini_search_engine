@@ -1,34 +1,250 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>Mini Search Engine</title>
 <style>
-body{font:16px/1.5 system-ui,Helvetica,sans-serif;max-width:760px;margin:0 auto;padding:20px 16px}
-h1{font-size:22px;margin:0 0 12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-button,input{font:inherit;padding:9px 12px}
-#q{flex:1;min-width:200px;font-size:18px}
-#status{min-height:24px;font-size:14px;opacity:.8;margin-bottom:10px}
-#status.err{color:#d33;opacity:1}
-.res{border:1px solid #8884;border-radius:8px;padding:10px 14px;margin-bottom:10px}
-.res small{opacity:.7;margin-left:8px}.res p{margin:6px 0 0}
-mark{background:#ffe97a;color:#000;padding:0 2px;border-radius:3px}
-#skipped{color:#c26a00;font-size:14px;margin-top:16px}
-</style></head><body>
-<h1>Mini Search Engine</h1>
-<div class="row">
-  <input type="file" id="picker" webkitdirectory multiple>
-  <button id="sample">Use sample notes</button>
-</div>
-<div class="row">
-  <input type="text" id="q" placeholder="Type a word or phrase, then press Enter" autocomplete="off">
-  <button id="go">Search</button>
-</div>
-<div id="status">Choose a folder of .txt files, or use the sample notes.</div>
-<div id="results"></div>
-<div id="skipped"></div>
+  :root {
+    --bg: #ffffff;
+    --surface: #f6f8fa;
+    --border: #d0d7de;
+    --text: #1f2328;
+    --muted: #656d76;
+    --accent: #0969da;
+    --accent-hover: #0550ae;
+    --accent-soft: #ddf4ff;
+    --mark-bg: #ffe97a;
+    --mark-text: #111111;
+    --warn-bg: #fff8c5;
+    --warn-border: #d4a72c;
+    --warn-text: #7d4e00;
+    --err: #cf222e;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #2f81f7;
+      --accent-hover: #58a6ff;
+      --accent-soft: #1f3a5f;
+      --mark-bg: #f2cc60;
+      --mark-text: #0d1117;
+      --warn-bg: #2b2111;
+      --warn-border: #9e6a03;
+      --warn-text: #e3b341;
+      --err: #f85149;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font: 15px/1.55 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 32px 18px 48px;
+  }
+
+  header { margin-bottom: 20px; }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .file-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .file-btn:hover { border-color: var(--accent); }
+  #picker { display: none; }
+
+  button {
+    font: inherit;
+    font-weight: 500;
+    padding: 9px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    padding: 10px 18px;
+  }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+  .search-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  #q {
+    flex: 1;
+    min-width: 180px;
+    font: inherit;
+    font-size: 16px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  #q:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+
+  .chips {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 14px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .chip {
+    padding: 3px 10px;
+    font-size: 12px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  #status {
+    min-height: 22px;
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  #status.err { color: var(--err); font-weight: 500; }
+
+  .res {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    transition: border-color .15s;
+  }
+  .res:hover { border-color: var(--accent); }
+  .res-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .res-title { font-weight: 600; font-size: 15px; }
+  .badge {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .badge.phrase {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .res p { margin: 0; font-size: 14px; color: var(--text); }
+
+  mark {
+    background: var(--mark-bg);
+    color: var(--mark-text);
+    padding: 0 3px;
+    border-radius: 3px;
+    font-weight: 500;
+  }
+
+  details {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+  }
+  summary { cursor: pointer; font-weight: 500; color: var(--text); }
+  details ul { margin: 8px 0 2px; padding-left: 18px; }
+
+  #skipped {
+    margin-top: 14px;
+    font-size: 13px;
+  }
+  .warn-box {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: var(--warn-text);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+  .warn-box ul { margin: 6px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Mini Search Engine</h1>
+    <p class="subtitle">Local TF-IDF inverted index search with phrase boosting and safe file handling.</p>
+  </header>
+
+  <div class="controls">
+    <label class="file-btn" for="picker">Choose folder</label>
+    <input type="file" id="picker" webkitdirectory multiple>
+    <button id="sample" type="button">Use sample notes</button>
+  </div>
+
+  <div class="search-bar">
+    <input type="text" id="q" placeholder="Type a word or phrase, then press Enter" autocomplete="off">
+    <button id="go" class="primary" type="button">Search</button>
+  </div>
+
+  <div class="chips" id="chips" hidden>
+    <span>Try:</span>
+    <button class="chip" type="button" data-q="python">python</button>
+    <button class="chip" type="button" data-q="inverted index">inverted index</button>
+    <button class="chip" type="button" data-q="zzzz">zzzz</button>
+    <button class="chip" type="button" data-q="!!!">!!!</button>
+  </div>
+
+  <div id="status">Choose a folder of .txt/.md files, or load the sample notes.</div>
+  <div id="results"></div>
+  <div id="indexed-list"></div>
+  <div id="skipped"></div>
 
 <script>
 // ===== STEP 1: tokenize =====
@@ -59,12 +275,14 @@ function addFile(name, text) {
   }
 }
 
-// ===== STEP 4: rank with TF-IDF =====
+// ===== STEP 4: rank with TF-IDF + exact phrase boost =====
 function search(query) {
   const words = tokenize(query);
   const terms = [...new Set(words)];
   const N = Object.keys(docs).length;
   const scores = {};
+  const exactHits = new Set();
+
   for (const term of terms) {
     const postings = index[term];
     if (!postings) continue;
@@ -74,22 +292,39 @@ function search(query) {
       scores[name] = (scores[name] || 0) + (1 + Math.log(postings[name])) * idf;
     }
   }
-  if (words.length > 1) {                       // phrase bonus
+
+  if (words.length > 1) {
     const phrase = new RegExp("\\b" + words.join("\\W+") + "\\b", "i");
-    for (const name in scores) if (phrase.test(docs[name])) scores[name] *= 2;
+    for (const name in scores) {
+      if (phrase.test(docs[name])) {
+        scores[name] *= 2;
+        exactHits.add(name);
+      }
+    }
   }
+
   return Object.entries(scores)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([name, score]) => [name, +score.toFixed(3)]);
+    .map(([name, score]) => [name, +score.toFixed(3), exactHits.has(name)]);
 }
 
-// ===== STEP 5: preview (returns plain snippet; the page does the highlighting) =====
-function preview(text, query, width = 60) {
-  const words = [...new Set(tokenize(query))];
+// ===== STEP 5: phrase-first preview =====
+function preview(text, query, width = 65) {
+  const words = tokenize(query);
   if (!words.length) return "";
-  const re = new RegExp("\\b(" + words.join("|") + ")\\b", "gi");
-  const m = re.exec(text);
+
+  let m = null;
+  if (words.length > 1) {
+    const phraseRe = new RegExp("\\b" + words.join("\\W+") + "\\b", "i");
+    m = phraseRe.exec(text);
+  }
+  if (!m) {
+    const unique = [...new Set(words)];
+    const wordRe = new RegExp("\\b(" + unique.join("|") + ")\\b", "gi");
+    m = wordRe.exec(text);
+  }
   if (!m) return "";
+
   const start = Math.max(0, m.index - width);
   const end = Math.min(text.length, m.index + m[0].length + width);
   let snippet = text.slice(start, end).split(/\s+/).filter(Boolean).join(" ");
@@ -115,58 +350,130 @@ function addFileSafe(name, bytes) {
   }
 }
 
-// ===== STEP 7: the page =====
+// ===== STEP 7: UI & events =====
 const $ = id => document.getElementById(id);
 const enc = s => new TextEncoder().encode(s);
 
-function setStatus(msg, isError) {
+function setStatus(msg, isError = false) {
   $("status").textContent = msg;
   $("status").className = isError ? "err" : "";
 }
 
-function resetAll() { index = {}; docs = {}; skipped = []; $("results").replaceChildren(); }
-
-function afterLoad() {
-  const n = Object.keys(docs).length;
-  setStatus(n ? "Indexed " + n + " file(s)." + (skipped.length ? " Skipped " + skipped.length + " (listed below)." : "")
-              : "No usable .txt/.md files found.", !n);
+function resetAll() {
+  index = {};
+  docs = {};
+  skipped = [];
+  $("results").replaceChildren();
+  $("indexed-list").replaceChildren();
   $("skipped").replaceChildren();
+}
+
+function afterLoad(isSample = false) {
+  const names = Object.keys(docs);
+  const n = names.length;
+  $("chips").hidden = !isSample;
+
+  setStatus(
+    n
+      ? `Indexed ${n} file(s).` + (skipped.length ? ` Skipped ${skipped.length} (listed below).` : "")
+      : "No usable .txt or .md files found.",
+    !n
+  );
+
+  if (n) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = `View indexed files (${n})`;
+    const ul = document.createElement("ul");
+    for (const name of names) {
+      const li = document.createElement("li");
+      li.textContent = name;
+      ul.append(li);
+    }
+    details.append(summary, ul);
+    $("indexed-list").append(details);
+  }
+
   if (skipped.length) {
-    $("skipped").append("Files that could not be used:");
+    const box = document.createElement("div");
+    box.className = "warn-box";
+    const title = document.createElement("strong");
+    title.textContent = `Skipped files (${skipped.length}):`;
     const ul = document.createElement("ul");
     for (const [name, why] of skipped) {
       const li = document.createElement("li");
-      li.textContent = name + ": " + why;
+      li.textContent = `${name} — ${why}`;
       ul.append(li);
     }
-    $("skipped").append(ul);
+    box.append(title, ul);
+    $("skipped").append(box);
   }
 }
 
-// highlight matched words with <mark> (safe: uses textContent, not innerHTML)
 function highlight(snippet, query, parent) {
   const words = [...new Set(tokenize(query))];
   const re = new RegExp("\\b(" + words.join("|") + ")\\b", "gi");
   snippet.split(re).forEach((part, i) => {
-    if (i % 2) { const m = document.createElement("mark"); m.textContent = part; parent.append(m); }
-    else parent.append(part);
+    if (i % 2) {
+      const m = document.createElement("mark");
+      m.textContent = part;
+      parent.append(m);
+    } else {
+      parent.append(part);
+    }
   });
 }
 
 function doSearch() {
   const q = $("q").value;
-  if (!tokenize(q).length) { setStatus("Please type a word or phrase (letters or numbers).", true); return; }
-  if (!Object.keys(docs).length) { setStatus("No files loaded yet. Choose a folder or use the sample notes.", true); return; }
+  if (!tokenize(q).length) {
+    setStatus("Please type a word or phrase (letters or numbers).", true);
+    return;
+  }
+  if (!Object.keys(docs).length) {
+    setStatus("No files loaded yet. Choose a folder or use the sample notes.", true);
+    return;
+  }
+
+  const t0 = performance.now();
   const results = search(q);
+  const ms = (performance.now() - t0).toFixed(2);
+
   $("results").replaceChildren();
-  setStatus(results.length ? results.length + " result(s) for \"" + q.trim() + "\"." : "No matches for \"" + q.trim() + "\".");
-  results.forEach(([name, score], i) => {
-    const box = document.createElement("div"); box.className = "res";
-    const title = document.createElement("b"); title.textContent = (i + 1) + ". " + name;
-    const sc = document.createElement("small"); sc.textContent = "score " + score;
+  setStatus(
+    results.length
+      ? `${results.length} result(s) for "${q.trim()}" in ${ms} ms.`
+      : `No matches for "${q.trim()}" (${ms} ms).`
+  );
+
+  results.forEach(([name, score, isExact], i) => {
+    const box = document.createElement("div");
+    box.className = "res";
+
+    const head = document.createElement("div");
+    head.className = "res-head";
+
+    const title = document.createElement("span");
+    title.className = "res-title";
+    title.textContent = `${i + 1}. ${name}`;
+
+    const sc = document.createElement("span");
+    sc.className = "badge";
+    sc.textContent = `Score: ${score}`;
+
+    head.append(title, sc);
+
+    if (isExact) {
+      const ph = document.createElement("span");
+      ph.className = "badge phrase";
+      ph.textContent = "Exact phrase (2×)";
+      head.append(ph);
+    }
+
     const p = document.createElement("p");
     highlight(preview(docs[name], q), q, p);
-    box.append(title, sc, p);
+
+    box.append(head, p);
     $("results").append(box);
   });
 }
@@ -176,9 +483,9 @@ $("picker").addEventListener("change", async e => {
   const files = [...e.target.files].filter(f => /\.(txt|md)$/i.test(f.name));
   for (const f of files) {
     try { addFileSafe(f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer())); }
-    catch (err) { skipped.push([f.name, "could not be opened"]); }
+    catch { skipped.push([f.name, "could not be opened"]); }
   }
-  afterLoad();
+  afterLoad(false);
 });
 
 $("sample").addEventListener("click", () => {
@@ -194,9 +501,18 @@ $("sample").addEventListener("click", () => {
   };
   for (const name in notes) addFileSafe(name, enc(notes[name]));
   addFileSafe("corrupted.txt", new Uint8Array([0, 1, 255, 254, 0, 66, 0]));
-  afterLoad();
+  afterLoad(true);
+});
+
+$("chips").addEventListener("click", e => {
+  if (e.target.dataset.q) {
+    $("q").value = e.target.dataset.q;
+    doSearch();
+  }
 });
 
 $("go").addEventListener("click", doSearch);
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
-</script></body></html>
+</script>
+</body>
+</html>
