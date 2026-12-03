@@ -12,7 +12,7 @@ Mini Search Engine searches a folder of text notes. Users can choose a folder co
 
 ## Live Demo
 
-[Open the live demo]([your GitHub Pages link])
+https://sanmeetmugeri543-wq.github.io/mini_search_engine/
 
 ## Features
 
