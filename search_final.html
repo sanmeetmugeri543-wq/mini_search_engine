@@ -1,35 +1,657 @@
 <!DOCTYPE html>
-<html lang="en"><head>
+<html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark light">
 <title>Mini Search Engine</title>
 <style>
-body{font:16px/1.5 system-ui,Helvetica,sans-serif;max-width:760px;margin:0 auto;padding:20px 16px}
-h1{font-size:22px;margin:0 0 12px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-button,input{font:inherit;padding:9px 12px}
-#q{flex:1;min-width:200px;font-size:18px}
-#status{min-height:24px;font-size:14px;opacity:.8;margin-bottom:10px}
-#status.err{color:#d33;opacity:1}
-.res{border:1px solid #8884;border-radius:8px;padding:10px 14px;margin-bottom:10px}
-.res small{opacity:.7;margin-left:8px}.res p{margin:6px 0 0}
-mark{background:#ffe97a;color:#000;padding:0 2px;border-radius:3px}
-.why{font-size:13px;opacity:.7;margin-top:6px}
-#skipped{color:#c26a00;font-size:14px;margin-top:16px}
-</style></head><body>
-<h1>Mini Search Engine</h1>
-<div class="row">
-  <input type="file" id="picker" webkitdirectory multiple>
-  <button id="sample">Use sample notes</button>
+:root {
+  --bg: #0b0e14;
+  --surface: #121722;
+  --surface-2: #181f2e;
+  --border: #252f42;
+  --border-strong: #364461;
+  --text: #eef2f8;
+  --muted: #93a1b8;
+  --accent: #6366f1;
+  --accent-hover: #7578f6;
+  --accent-soft: rgba(99, 102, 241, 0.16);
+  --mark-bg: rgba(250, 204, 21, 0.28);
+  --mark-text: #fde68a;
+  --warn-bg: rgba(245, 158, 11, 0.12);
+  --warn-border: rgba(245, 158, 11, 0.35);
+  --warn-text: #fbbf24;
+  --err-bg: rgba(239, 68, 68, 0.12);
+  --err-border: rgba(239, 68, 68, 0.35);
+  --err-text: #f87171;
+  --ok-text: #34d399;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+  --radius: 12px;
+}
+
+:root[data-theme="light"] {
+  --bg: #f6f8fc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.1);
+  --mark-bg: #fef08a;
+  --mark-text: #1e293b;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+  --warn-text: #b45309;
+  --err-bg: #fef2f2;
+  --err-border: #fecaca;
+  --err-text: #dc2626;
+  --ok-text: #059669;
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 36px 20px 64px;
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.brand h1 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.brand p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+/* Source panel */
+.source-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  margin-bottom: 14px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.source-card.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.source-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.source-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+#picker { display: none; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s, border-color 0.15s, transform 0.08s;
+}
+
+.btn:active { transform: translateY(1px); }
+
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn-primary:hover { background: var(--accent-hover); }
+
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.btn-secondary:hover {
+  border-color: var(--border-strong);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.pill.ok { color: var(--ok-text); }
+.pill.warn {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
+  cursor: pointer;
+}
+
+/* Search bar */
+.search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.search-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
+}
+
+.search-icon {
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+#q {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  padding: 8px 4px;
+}
+
+#q::placeholder { color: var(--muted); }
+
+.clear-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.clear-btn.show { display: inline-flex; }
+.clear-btn:hover { background: var(--surface-2); color: var(--text); }
+
+.kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: var(--surface-2);
+  user-select: none;
+}
+
+#go {
+  padding: 9px 18px;
+  border-radius: 10px;
+}
+
+/* Status & suggestions */
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+  margin: 14px 2px 16px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.status-bar.err {
+  color: var(--err-text);
+  background: var(--err-bg);
+  border: 1px solid var(--err-border);
+  border-radius: 9px;
+  padding: 8px 12px;
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 18px;
+}
+
+.chips-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Empty state */
+.empty-state {
+  text-align: center;
+  padding: 44px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.empty-state strong {
+  display: block;
+  color: var(--text);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.empty-state p {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+/* Results */
+.res {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 15px 16px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s, background 0.15s;
+}
+
+.res:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.res-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.res-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rank {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 7px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.res-name {
+  font-weight: 600;
+  font-size: 14.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.res-path {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.score-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.score-bar {
+  width: 48px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.score-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.score-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.res-snippet {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: var(--text);
+  opacity: 0.92;
+  line-height: 1.6;
+}
+
+mark {
+  background: var(--mark-bg);
+  color: var(--mark-text);
+  padding: 1px 3px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.res-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.match-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.match-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.open-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.res:hover .open-hint { color: var(--accent); }
+
+/* Skipped drawer */
+#skipped {
+  margin-top: 20px;
+}
+
+.skipped-box {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  color: var(--warn-text);
+  font-size: 13.5px;
+}
+
+.skipped-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  user-select: none;
+}
+
+.skipped-box ul {
+  margin: 8px 0 2px;
+  padding-left: 18px;
+}
+
+.skipped-box li {
+  margin: 3px 0;
+  color: var(--text);
+  opacity: 0.9;
+}
+
+.skipped-box code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  color: var(--warn-text);
+}
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 15, 0.65);
+  backdrop-filter: blur(4px);
+  display: none;
+  place-items: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal-backdrop.open { display: grid; }
+
+.modal {
+  width: 100%;
+  max-width: 680px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title {
+  font-weight: 600;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-body {
+  padding: 18px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+@media (max-width: 560px) {
+  .app { padding: 22px 14px 48px; }
+  .kbd, .score-bar { display: none; }
+  .source-card { flex-direction: column; align-items: stretch; }
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="header">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </div>
+      <div>
+        <h1>Mini Search Engine</h1>
+        <p>Local TF-IDF &amp; phrase search across .txt and .md notes</p>
+      </div>
+    </div>
+    <button id="themeToggle" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme"></button>
+  </header>
+
+  <section id="dropzone" class="source-card" aria-label="Note source">
+    <div class="source-actions">
+      <input type="file" id="picker" webkitdirectory multiple>
+      <button id="pickBtn" class="btn btn-primary" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        Choose folder
+      </button>
+      <button id="sample" class="btn btn-secondary" type="button">Use sample notes</button>
+    </div>
+    <div id="sourceMeta" class="source-meta">
+      <span>or drag &amp; drop files here</span>
+    </div>
+  </section>
+
+  <div class="search-wrap">
+    <span class="search-icon" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    </span>
+    <input type="text" id="q" placeholder="Search words or phrases..." autocomplete="off" aria-label="Search query">
+    <button id="clearBtn" class="clear-btn" type="button" aria-label="Clear search">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <span class="kbd" title="Press / to focus">/</span>
+    <button id="go" class="btn btn-primary" type="button">Search</button>
+  </div>
+
+  <div id="status" class="status-bar" role="status" aria-live="polite">
+    Choose a folder of .txt/.md files, or load the sample notes to begin.
+  </div>
+
+  <div id="suggestions" class="chips" hidden></div>
+  <section id="results" aria-label="Search results"></section>
+  <div id="skipped"></div>
+</main>
+
+<div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <div id="modalTitle" class="modal-title"></div>
+      <button id="modalClose" class="icon-btn" type="button" aria-label="Close preview">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </div>
 </div>
-<div class="row">
-  <input type="text" id="q" placeholder="Type a word or phrase, then press Enter" autocomplete="off">
-  <button id="go">Search</button>
-</div>
-<div id="status">Choose a folder of .txt files, or use the sample notes.</div>
-<div id="results"></div>
-<div id="skipped"></div>
 
 <script>
 // ===== STEP 1: tokenize =====
@@ -50,6 +672,7 @@ function countWords(text) {
 let index = {};     // word -> { fileName: count }
 let docs = {};      // fileName -> original text
 let skipped = [];   // [fileName, reason]
+let sourceLabel = "";
 
 function addFile(name, text) {
   docs[name] = text;
@@ -85,7 +708,7 @@ function search(query) {
 }
 
 // ===== STEP 5: preview (returns plain snippet; the page does the highlighting) =====
-function preview(text, query, width = 60) {
+function preview(text, query, width = 75) {
   const words = [...new Set(tokenize(query))];
   if (!words.length) return "";
   const re = new RegExp("\\b(" + words.join("|") + ")\\b", "gi");
@@ -116,85 +739,383 @@ function addFileSafe(name, bytes) {
   }
 }
 
-// ===== STEP 7: the page =====
+// ===== STEP 7: UI & interactions =====
 const $ = id => document.getElementById(id);
 const enc = s => new TextEncoder().encode(s);
 
-function setStatus(msg, isError) {
-  $("status").textContent = msg;
-  $("status").className = isError ? "err" : "";
+// Theme toggle
+const sunSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+const moonSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("themeToggle").innerHTML = theme === "light" ? moonSvg : sunSvg;
+  try { localStorage.setItem("mse-theme", theme); } catch {}
 }
 
-function resetAll() { index = {}; docs = {}; skipped = []; $("results").replaceChildren(); }
+applyTheme(
+  (() => {
+    try { return localStorage.getItem("mse-theme"); } catch { return null; }
+  })() || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+);
 
-function afterLoad() {
+$("themeToggle").addEventListener("click", () => {
+  applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light");
+});
+
+function setStatus(msg, isError) {
+  $("status").textContent = msg;
+  $("status").className = "status-bar" + (isError ? " err" : "");
+}
+
+function resetAll() {
+  index = {};
+  docs = {};
+  skipped = [];
+  $("results").replaceChildren();
+  $("skipped").replaceChildren();
+  $("suggestions").hidden = true;
+}
+
+function renderSourceMeta() {
   const n = Object.keys(docs).length;
-  setStatus(n ? "Indexed " + n + " file(s)." + (skipped.length ? " Skipped " + skipped.length + " (listed below)." : "")
-              : "No usable .txt/.md files found.", !n);
+  const meta = $("sourceMeta");
+  meta.replaceChildren();
+  if (!n && !skipped.length) {
+    const span = document.createElement("span");
+    span.textContent = "or drag & drop files here";
+    meta.append(span);
+    return;
+  }
+  if (sourceLabel) {
+    const src = document.createElement("span");
+    src.className = "pill";
+    src.textContent = sourceLabel;
+    meta.append(src);
+  }
+  const ok = document.createElement("span");
+  ok.className = "pill ok";
+  ok.textContent = n + " indexed";
+  meta.append(ok);
+
+  if (skipped.length) {
+    const warn = document.createElement("button");
+    warn.type = "button";
+    warn.className = "pill warn";
+    warn.textContent = skipped.length + " skipped";
+    warn.addEventListener("click", () => {
+      const details = $("skipped").querySelector("details");
+      if (details) {
+        details.open = !details.open;
+        details.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+    meta.append(warn);
+  }
+}
+
+function renderSuggestions(isSample) {
+  const box = $("suggestions");
+  box.replaceChildren();
+  const n = Object.keys(docs).length;
+  if (!n) { box.hidden = true; return; }
+
+  const stop = new Set(["the","and","for","are","with","that","this","from","into","have","your","not","you","can","all","one","more"]);
+  const picks = isSample
+    ? ["python", "inverted index", "machine learning", "cells", "hackathon"]
+    : Object.entries(index)
+        .filter(([w]) => w.length >= 4 && !stop.has(w) && !/^\d+$/.test(w))
+        .sort((a, b) => Object.keys(b[1]).length - Object.keys(a[1]).length)
+        .slice(0, 5)
+        .map(([w]) => w);
+
+  if (!picks.length) { box.hidden = true; return; }
+  const label = document.createElement("span");
+  label.className = "chips-label";
+  label.textContent = "Try:";
+  box.append(label);
+  for (const term of picks) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.textContent = term;
+    btn.addEventListener("click", () => {
+      $("q").value = term;
+      syncClearBtn();
+      doSearch();
+      $("q").focus();
+    });
+    box.append(btn);
+  }
+  box.hidden = false;
+}
+
+function renderEmpty(title, subtitle) {
+  const el = document.createElement("div");
+  el.className = "empty-state";
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  const p = document.createElement("p");
+  p.textContent = subtitle;
+  el.append(strong, p);
+  $("results").replaceChildren(el);
+}
+
+function afterLoad(isSample = false) {
+  const n = Object.keys(docs).length;
+  setStatus(
+    n
+      ? "Indexed " + n + " file(s)." + (skipped.length ? " Skipped " + skipped.length + "." : "")
+      : "No usable .txt/.md files found.",
+    !n
+  );
+  renderSourceMeta();
+  renderSuggestions(isSample);
+
   $("skipped").replaceChildren();
   if (skipped.length) {
-    $("skipped").append("Files that could not be used:");
+    const details = document.createElement("details");
+    details.className = "skipped-box";
+    const summary = document.createElement("summary");
+    summary.textContent = "Skipped " + skipped.length + " file(s) that could not be indexed";
     const ul = document.createElement("ul");
     for (const [name, why] of skipped) {
       const li = document.createElement("li");
-      li.textContent = name + ": " + why;
+      const code = document.createElement("code");
+      code.textContent = name;
+      li.append(code, ": " + why);
       ul.append(li);
     }
-    $("skipped").append(ul);
+    details.append(summary, ul);
+    $("skipped").append(details);
+  }
+
+  if (n && $("q").value.trim()) {
+    doSearch();
+  } else if (n) {
+    renderEmpty("Ready to search " + n + " note" + (n === 1 ? "" : "s"), "Type a keyword or phrase above, or pick a suggestion chip.");
   }
 }
 
 // highlight matched words with <mark> (safe: uses textContent, not innerHTML)
 function highlight(snippet, query, parent) {
   const words = [...new Set(tokenize(query))];
+  if (!words.length) { parent.append(snippet); return; }
   const re = new RegExp("\\b(" + words.join("|") + ")\\b", "gi");
   snippet.split(re).forEach((part, i) => {
-    if (i % 2) { const m = document.createElement("mark"); m.textContent = part; parent.append(m); }
-    else parent.append(part);
+    if (i % 2) {
+      const m = document.createElement("mark");
+      m.textContent = part;
+      parent.append(m);
+    } else {
+      parent.append(part);
+    }
   });
 }
 
-// which query words matched in this file, and how many times
-function matchedWords(name, query) {
+function matchedWordList(name, query) {
   const parts = [];
   for (const term of new Set(tokenize(query))) {
     if (index[term] && index[term][name]) parts.push(term + " ×" + index[term][name]);
   }
-  return parts.join(", ");
+  return parts;
 }
 
-function doSearch() {
+function openPreview(name, query) {
+  $("modalTitle").textContent = name;
+  const body = $("modalBody");
+  body.replaceChildren();
+  highlight(docs[name] || "", query, body);
+  $("modalBackdrop").classList.add("open");
+  $("modalClose").focus();
+}
+
+function closePreview() {
+  $("modalBackdrop").classList.remove("open");
+}
+
+$("modalClose").addEventListener("click", closePreview);
+$("modalBackdrop").addEventListener("click", e => {
+  if (e.target === $("modalBackdrop")) closePreview();
+});
+
+function doSearch(fromLiveInput = false) {
   const q = $("q").value;
-  if (!tokenize(q).length) { setStatus("Please type a word or phrase (letters or numbers).", true); return; }
-  if (!Object.keys(docs).length) { setStatus("No files loaded yet. Choose a folder or use the sample notes.", true); return; }
+  if (!tokenize(q).length) {
+    if (fromLiveInput && !q.trim()) {
+      const n = Object.keys(docs).length;
+      if (n) {
+        setStatus("Indexed " + n + " file(s)." + (skipped.length ? " Skipped " + skipped.length + "." : ""));
+        renderEmpty("Ready to search " + n + " note" + (n === 1 ? "" : "s"), "Type a keyword or phrase above, or pick a suggestion chip.");
+      }
+      return;
+    }
+    if (!fromLiveInput) {
+      setStatus("Please type a word or phrase (letters or numbers).", true);
+    }
+    return;
+  }
+  if (!Object.keys(docs).length) {
+    if (!fromLiveInput) {
+      setStatus("No files loaded yet. Choose a folder or use the sample notes.", true);
+    }
+    return;
+  }
+
   const results = search(q);
   $("results").replaceChildren();
-  setStatus(results.length ? results.length + " result(s) for \"" + q.trim() + "\"." : "No matches for \"" + q.trim() + "\".");
+  setStatus(
+    results.length
+      ? results.length + " result" + (results.length === 1 ? "" : "s") + " for \"" + q.trim() + "\""
+      : "No matches for \"" + q.trim() + "\"."
+  );
+
+  if (!results.length) {
+    renderEmpty("No matches found", "Try a broader keyword or check spelling.");
+    return;
+  }
+
+  const maxScore = results[0][1] || 1;
   results.forEach(([name, score], i) => {
-    const box = document.createElement("div"); box.className = "res";
-    const title = document.createElement("b"); title.textContent = (i + 1) + ". " + name;
-    const sc = document.createElement("small"); sc.textContent = "score " + score;
+    const card = document.createElement("article");
+    card.className = "res";
+    card.tabIndex = 0;
+
+    const head = document.createElement("div");
+    head.className = "res-head";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "res-title-wrap";
+
+    const rank = document.createElement("span");
+    rank.className = "rank";
+    rank.textContent = "#" + (i + 1);
+
+    const nameEl = document.createElement("div");
+    nameEl.className = "res-name";
+    const slash = name.lastIndexOf("/");
+    if (slash !== -1) {
+      const pathSpan = document.createElement("span");
+      pathSpan.className = "res-path";
+      pathSpan.textContent = name.slice(0, slash + 1);
+      nameEl.append(pathSpan, name.slice(slash + 1));
+    } else {
+      nameEl.textContent = name;
+    }
+    titleWrap.append(rank, nameEl);
+
+    const scoreWrap = document.createElement("div");
+    scoreWrap.className = "score-wrap";
+    const bar = document.createElement("div");
+    bar.className = "score-bar";
+    const fill = document.createElement("div");
+    fill.className = "score-fill";
+    fill.style.width = Math.max(10, Math.round((score / maxScore) * 100)) + "%";
+    bar.append(fill);
+    const sc = document.createElement("span");
+    sc.className = "score-val";
+    sc.textContent = "score " + score;
+    scoreWrap.append(bar, sc);
+
+    head.append(titleWrap, scoreWrap);
+
     const p = document.createElement("p");
+    p.className = "res-snippet";
     highlight(preview(docs[name], q), q, p);
-    const why = document.createElement("div"); why.className = "why";
-    why.textContent = "matched: " + matchedWords(name, q);
-    box.append(title, sc, p, why);
-    $("results").append(box);
+
+    const foot = document.createElement("div");
+    foot.className = "res-foot";
+    const tags = document.createElement("div");
+    tags.className = "match-tags";
+    for (const part of matchedWordList(name, q)) {
+      const tag = document.createElement("span");
+      tag.className = "match-tag";
+      tag.textContent = part;
+      tags.append(tag);
+    }
+    const hint = document.createElement("span");
+    hint.className = "open-hint";
+    hint.textContent = "Open note →";
+    foot.append(tags, hint);
+
+    card.append(head, p, foot);
+    card.addEventListener("click", () => openPreview(name, q));
+    card.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPreview(name, q); }
+    });
+    $("results").append(card);
   });
 }
 
-$("picker").addEventListener("change", async e => {
+async function loadFileList(fileList, label) {
   resetAll();
-  const files = [...e.target.files].filter(f => /\.(txt|md)$/i.test(f.name));
+  sourceLabel = label;
+  const files = [...fileList].filter(f => /\.(txt|md)$/i.test(f.name));
   for (const f of files) {
-    try { addFileSafe(f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer())); }
-    catch (err) { skipped.push([f.name, "could not be opened"]); }
+    try {
+      const path = f.webkitRelativePath || f._relPath || f.name;
+      addFileSafe(path, new Uint8Array(await f.arrayBuffer()));
+    } catch {
+      skipped.push([f.name, "could not be opened"]);
+    }
   }
-  afterLoad();
+  afterLoad(false);
+}
+
+$("pickBtn").addEventListener("click", () => $("picker").click());
+
+$("picker").addEventListener("change", async e => {
+  if (!e.target.files.length) return;
+  const firstPath = e.target.files[0].webkitRelativePath || "";
+  const folder = firstPath.includes("/") ? firstPath.split("/")[0] : "Selected files";
+  await loadFileList(e.target.files, folder);
+});
+
+// Drag & drop support (files and folders)
+const dropzone = $("dropzone");
+["dragenter", "dragover"].forEach(ev =>
+  dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add("dragover"); })
+);
+["dragleave", "drop"].forEach(ev =>
+  dropzone.addEventListener(ev, () => dropzone.classList.remove("dragover"))
+);
+
+async function readEntry(entry, prefix = "") {
+  if (entry.isFile) {
+    return new Promise(res => entry.file(f => { f._relPath = prefix + f.name; res([f]); }, () => res([])));
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const entries = await new Promise(res => {
+      const all = [];
+      const next = () => reader.readEntries(batch => {
+        if (!batch.length) res(all);
+        else { all.push(...batch); next(); }
+      }, () => res(all));
+      next();
+    });
+    const nested = await Promise.all(entries.map(e => readEntry(e, prefix + entry.name + "/")));
+    return nested.flat();
+  }
+  return [];
+}
+
+dropzone.addEventListener("drop", async e => {
+  e.preventDefault();
+  const items = [...(e.dataTransfer.items || [])];
+  const entries = items.map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) {
+    const files = (await Promise.all(entries.map(en => readEntry(en)))).flat();
+    const label = entries.length === 1 ? entries[0].name : "Dropped files";
+    await loadFileList(files, label);
+  } else if (e.dataTransfer.files.length) {
+    await loadFileList(e.dataTransfer.files, "Dropped files");
+  }
 });
 
 $("sample").addEventListener("click", () => {
   resetAll();
+  sourceLabel = "Sample notes";
   const notes = {
     "python_basics.txt": "Python is a programming language known for readable syntax. Python lists and dictionaries are core data structures.\nBeginners often start with Python because it is easy to learn. Loops and functions come next.",
     "machine_learning.txt": "Machine learning lets computers learn patterns from data. Python is the most popular language for machine learning.\nCommon models include linear regression and decision trees. Training needs clean data.",
@@ -206,9 +1127,42 @@ $("sample").addEventListener("click", () => {
   };
   for (const name in notes) addFileSafe(name, enc(notes[name]));
   addFileSafe("corrupted.txt", new Uint8Array([0, 1, 255, 254, 0, 66, 0]));
-  afterLoad();
+  afterLoad(true);
 });
 
-$("go").addEventListener("click", doSearch);
-$("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
-</script></body></html>
+function syncClearBtn() {
+  $("clearBtn").classList.toggle("show", $("q").value.length > 0);
+}
+
+let debounceTimer;
+$("q").addEventListener("input", () => {
+  syncClearBtn();
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => doSearch(true), 120);
+});
+
+$("clearBtn").addEventListener("click", () => {
+  $("q").value = "";
+  syncClearBtn();
+  doSearch(true);
+  $("q").focus();
+});
+
+$("go").addEventListener("click", () => doSearch(false));
+$("q").addEventListener("keydown", e => {
+  if (e.key === "Enter") { clearTimeout(debounceTimer); doSearch(false); }
+  if (e.key === "Escape") { $("q").value = ""; syncClearBtn(); doSearch(true); }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("modalBackdrop").classList.contains("open")) {
+    closePreview();
+  } else if (e.key === "/" && document.activeElement !== $("q") && !$("modalBackdrop").classList.contains("open")) {
+    e.preventDefault();
+    $("q").focus();
+    $("q").select();
+  }
+});
+</script>
+</body>
+</html>
